@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart Navigation: Southern India</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Leaflet CSS & JS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+      #map { height: 98vh; width: 100vw; }
+      .coord-box {
+        position: absolute; top: 10px; left: 10px; z-index: 10000;
+        background: white; padding: 8px;
+      }
+      .btn { margin: 8px; }
+    </style>
+</head>
+<body>
+<div class="coord-box">
+    <label>Source (Lat, Lon): <input id="src" size="18"/></label><br>
+    <label>Destination (Lat, Lon): <input id="dst" size="18"/></label><br>
+    <button onclick="findRoute()" class="btn">Find Route</button>
+    <span id="status"></span>
+</div>
+<div id="map"></div>
+
+<script>
+var map = L.map('map').setView([13.8, 79.1], 6); // Center on southern India
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+}).addTo(map);
+
+var routeLine = null;
+
+// Click on map to set source & destination easily
+let state = 'src';
+map.on('click', function(e) {
+    if (state === 'src') {
+        document.getElementById('src').value = 
+            e.latlng.lat.toFixed(6) + ',' + e.latlng.lng.toFixed(6);
+        state = 'dst'; document.getElementById('status').textContent = 'Select destination...';
+    } else {
+        document.getElementById('dst').value = 
+            e.latlng.lat.toFixed(6) + ',' + e.latlng.lng.toFixed(6);
+        state = 'src'; document.getElementById('status').textContent = '';
+    }
+});
+
+// Call backend API and draw route
+async function findRoute() {
+    if (routeLine) map.removeLayer(routeLine);
+    let src = document.getElementById('src').value.split(',');
+    let dst = document.getElementById('dst').value.split(',');
+
+    if (src.length !== 2 || dst.length !==2 ) {
+        alert("Invalid Lat/Lon format!");
+        return;
+    }
+
+    let url = `http://localhost:8080/route?srcLat=${src[0]}&srcLon=${src[1]}&destLat=${dst[0]}&destLon=${dst[1]}`;
+    document.getElementById('status').textContent = 'Calculating route...';
+
+    try {
+        let resp = await fetch(url);
+        let data = await resp.json();
+
+        if (!data || !Array.isArray(data) || data.length === 0) {
+            document.getElementById('status').textContent = "No route found.";
+            return;
+        }
+
+        let latlngs = data.map(pt => [pt.latitude, pt.longitude]);
+        routeLine = L.polyline(latlngs, {color: 'red', weight: 6}).addTo(map);
+
+        document.getElementById('status').textContent = `Route length: ${latlngs.length} points.`;
+        map.fitBounds(routeLine.getBounds());
+    } catch (err) {
+        document.getElementById('status').textContent = "Error calling route API!";
+        alert("Error: " + err);
+    }
+}
+</script>
+</body>
+</html>
